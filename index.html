@@ -22,6 +22,7 @@
     :focus-visible { outline: 2px solid #d5fbc3; outline-offset: 3px; }
     .setup-group { min-width: 0; border: 1px solid #405249; border-radius: .6rem; padding: .6rem .8rem; margin: 1rem 0; }
     .setup-group legend { padding: 0 .25rem; font-weight: 700; }
+    details.setup-group summary { cursor: pointer; min-height: 2rem; font-weight: 650; }
     .setup-group output { white-space: pre-line; }
     .actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: .9rem; }
     .hint { color: #c1d0c4; font-size: .9rem; margin: .4rem 0; }
@@ -87,7 +88,22 @@
           <input id="rear-pressure" inputmode="decimal" maxlength="24">
         </fieldset>
         <p class="hint">Du kannst Dezimalwerte mit Komma oder Punkt eingeben.</p>
+        <details class="setup-group">
+          <summary>Was bewirkt der Reifendruck?</summary>
+          <p>Mit etwas weniger Druck kann sich der Reifen besser an Wurzeln und Steine anpassen. Das kann Grip und Komfort verbessern. Bei zu wenig Druck kann der Reifen in Kurven walken oder bei Schlägen bis auf die Felge durchschlagen.</p>
+          <p>Mehr Druck stützt den Reifen stärker ab. Wird er zu hoch, kann das Rad auf ruppigem Untergrund leichter verspringen und Grip verlieren. Passende Werte können vorne und hinten unterschiedlich sein. Beladung, Reifen, Felge, Schlauch oder Tubeless und Untergrund spielen mit. Beachte den zulässigen Bereich für Reifen und Felge.</p>
+        </details>
         <h2 class="setup-group">Fahrwerk und SAG</h2>
+        <details class="setup-group">
+          <summary>Was bewirkt der SAG?</summary>
+          <p>SAG ist der Weg, um den die Federung unter deinem Gewicht mit Ausrüstung in Fahrposition einsinkt. So hat das Rad Spielraum, um in Vertiefungen auszufedern und Bodenkontakt zu halten.</p>
+          <p>Mehr SAG bedeutet, dass das Fahrwerk tiefer im Federweg steht. Das kann das Ansprechen auf Unebenheiten verbessern, lässt aber weniger Weg zum Einfedern übrig. Weniger SAG lässt mehr Einfederweg übrig und kann sich straffer anfühlen. Ob der Wert passt, hängt vom Fahrwerk und vom Einsatz ab.</p>
+        </details>
+        <details class="setup-group">
+          <summary>Was bewirkt der Luftdruck in der Federung?</summary>
+          <p>Bei einer Luftfeder bringt mehr Druck in der Regel mehr Abstützung und weniger SAG. Weniger Druck lässt die Federung unter deinem Gewicht weiter einsinken. Bei einem Coil-Dämpfer bestimmen Federhärte und Vorspannung den SAG mit.</p>
+          <p>Prüfe den SAG nach einer Änderung erneut. Für die Druckgrenzen und den Ausgleich der Luftkammern gilt die Betriebsanleitung der jeweiligen Komponente.</p>
+        </details>
         <label for="fork-brand">Hersteller der Federgabel</label>
         <input id="fork-brand" maxlength="120">
         <label for="fork-model">Modell der Federgabel</label>
@@ -171,6 +187,15 @@
           <label for="shock-hsc">High-Speed-Druckstufe (HSC)</label>
           <input id="shock-hsc" maxlength="120">
         </fieldset>
+        <h2 class="setup-group">Cockpit</h2>
+        <label for="handlebar-width">Lenkerbreite (mm, optional)</label>
+        <input id="handlebar-width" inputmode="decimal" maxlength="24" aria-describedby="handlebar-width-hint">
+        <p id="handlebar-width-hint" class="hint">Miss von einem Lenkerende zum anderen.</p>
+        <details class="setup-group">
+          <summary>Was bewirkt die Lenkerbreite?</summary>
+          <p>Ein breiterer Lenker gibt dir mehr Hebel beim Lenken und kann auf ruppigen Trails mehr Kontrolle bieten. Ist er für dich zu breit, kann er sich an Schultern und Handgelenken unangenehm anfühlen und in engen Passagen stören.</p>
+          <p>Ein schmalerer Lenker kann besser zu deiner Haltung passen und braucht weniger Platz auf engen Wegen. Wie angenehm die Breite ist, hängt von deiner Körperhaltung, der Geometrie des Bikes und deinen Strecken ab.</p>
+        </details>
         <h2 class="setup-group">Fahrradpass</h2>
         <label for="frame-number">Rahmennummer</label>
         <input id="frame-number" maxlength="120" spellcheck="false" autocomplete="off">
@@ -228,6 +253,7 @@
     };
     const setupFields = {
       riderWeight: get('rider-weight'),
+      handlebarWidth: get('handlebar-width'),
       frontPressure: get('front-pressure'),
       rearPressure: get('rear-pressure'),
       forkTravel,
@@ -370,7 +396,7 @@
 
     function setupErrors(setup) {
       const errors = {};
-      for (const key of ['riderWeight', 'frontPressure', 'rearPressure', 'forkTravel', 'shockStroke', 'shockLength', 'shockAirPressure', 'shockSpringRate']) {
+      for (const key of ['riderWeight', 'handlebarWidth', 'frontPressure', 'rearPressure', 'forkTravel', 'shockStroke', 'shockLength', 'shockAirPressure', 'shockSpringRate']) {
         if (setup[key] != null && !positiveValue(setup[key])) errors[key] = 'Bitte gib eine Zahl größer als null ein.';
       }
       if (setup.shockPreload != null && !(Number.isFinite(setup.shockPreload) && setup.shockPreload >= 0)) {

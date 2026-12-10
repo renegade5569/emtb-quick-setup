@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fahrradpass · E-MTB Quick Setup</title>
+  <style>
+    :root { color-scheme: dark; font: 100%/1.5 system-ui, sans-serif; color: #eff6ef; background: #101713; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 46rem; margin: auto; padding: 2rem clamp(1rem, 5vw, 2rem) 4rem; }
+    header p { color: #b6e99f; font-weight: 700; margin: 0; }
+    h1 { font-size: clamp(2rem, 7vw, 3rem); margin: .15rem 0 1.25rem; }
+    h2 { font-size: 1.2rem; margin: 0 0 .7rem; }
+    section, form { background: #1b2820; border: 1px solid #405249; border-radius: 1rem; padding: 1rem; margin-bottom: 1rem; }
+    label { display: block; font-weight: 650; margin: .8rem 0 .25rem; }
+    select, input, button { font: inherit; max-width: 100%; }
+    select, input { width: 100%; color: inherit; background: #121b16; border: 1px solid #738379; border-radius: .45rem; padding: .6rem; }
+    button { min-height: 44px; border: 1px solid #84968a; border-radius: .5rem; padding: .5rem .85rem; background: #293c30; color: inherit; cursor: pointer; }
+    button.primary { background: #b6e99f; color: #131e13; border-color: #b6e99f; font-weight: 700; }
+    button:disabled { opacity: .55; cursor: default; }
+    :focus-visible { outline: 2px solid #d5fbc3; outline-offset: 3px; }
+    .actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: .9rem; }
+    .hint { color: #c1d0c4; font-size: .9rem; margin: .4rem 0; }
+    #status { position: sticky; bottom: .5rem; z-index: 1; background: #101713; color: #d3efcc; border-radius: .35rem; padding: .45rem .7rem; margin: .5rem 0; }
+    #status:empty { padding: 0; }
+    .photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .75rem; margin-top: .75rem; }
+    figure { min-width: 0; margin: 0; }
+    figure img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: contain; background: #121b16; border-radius: .5rem; }
+    figcaption { overflow-wrap: anywhere; font-size: .9rem; }
+    #print-pass { display: none; }
+    @media print {
+      :root { color-scheme: light; color: #000; background: #fff; }
+      main { display: none; }
+      #print-pass { display: block; overflow-wrap: anywhere; }
+      figure { break-inside: avoid; margin: 0 0 1rem; }
+      figure img { width: auto; max-width: 100%; max-height: 11cm; aspect-ratio: auto; background: transparent; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header><p>E-MTB Quick Setup</p><h1>Fahrradpass</h1></header>
+    <section aria-labelledby="bikes-title">
+      <h2 id="bikes-title">Meine Bikes</h2>
+      <label for="bike-select">Gespeichertes Bike</label>
+      <select id="bike-select" disabled></select>
+      <div class="actions"><button id="new-bike" type="button" disabled>Neues Bike</button></div>
+    </section>
+    <form id="bike-form">
+      <h2>Fahrraddaten</h2>
+      <fieldset id="bike-fields" disabled style="border: 0; padding: 0; min-width: 0; margin: 0">
+        <label for="bike-name">Bike-Name</label>
+        <input id="bike-name" maxlength="120" required placeholder="z. B. Focus THRON² 6.9">
+        <label for="frame-number">Rahmennummer</label>
+        <input id="frame-number" maxlength="120" spellcheck="false" autocomplete="off">
+        <label for="photo-input">Fotos hinzufügen</label>
+        <input id="photo-input" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+        <p class="hint">Bis zu 8 Fotos je Bike, maximal 8 MB pro Bild. Fotografiere das Bike und die Rahmennummer. Formate: JPG, PNG, WebP.</p>
+        <div class="photos" id="photos"></div>
+        <div class="actions">
+          <button type="submit" class="primary">Fahrradpass speichern</button>
+          <button type="button" id="copy-number" disabled>Rahmennummer kopieren</button>
+          <button type="button" id="print-bike" disabled>Drucken / als PDF speichern</button>
+        </div>
+      </fieldset>
+    </form>
+    <section aria-labelledby="backup-title">
+      <h2 id="backup-title">Datensicherung</h2>
+      <p class="hint">Bike-Daten und Fotos bleiben in diesem Browser. Die Sicherungsdatei enthält alle gespeicherten Fahrradpässe und Fotos. Beim Import werden Kopien hinzugefügt.</p>
+      <div class="actions">
+        <button id="export-backup" type="button" disabled>Sicherung herunterladen</button>
+        <button id="import-backup" type="button" disabled>Sicherung einlesen</button>
+      </div>
+      <input id="backup-file" type="file" accept=".json,application/json" hidden aria-label="Sicherungsdatei auswählen">
+    </section>
+    <p id="status" role="status"></p>
+  </main>
+  <article id="print-pass"></article>
+
+  <script>
+    const get = id => document.getElementById(id);
+    const form = get('bike-form');
+    const bikeSelect = get('bike-select');
+    const bikeName = get('bike-name');
+    const frameNumber = get('frame-number');
+    const photoInput = get('photo-input');
+    const photoList = get('photos');
+    const backupFile = get('backup-file');
+    const maxPhotos = 8;
+    const maxPhotoBytes = 8_000_000;
+    const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    let database;
+    let bikes = [];
+    let bikeId = '';
+    let photos = [];
+    let changed = false;
+    let busy = false;
+    let photoUrls = [];
+    let printUrls = [];
+
+    function status(message) {
+      get('status').textContent = message;
+    }
+
+    function controls() {
+      get('bike-fields').disabled = busy || !database;
+      bikeSelect.disabled = busy || !bikes.length;
+      get('new-bike').disabled = busy || !database;
+      get('copy-number').disabled = busy || !frameNumber.value.trim();
+      get('print-bike').disabled = busy || !bikeId || changed;
+      get('export-backup').disabled = busy || !bikes.length;
+      get('import-backup').disabled = busy || !database;
+    }
+
+    function openDatabase() {
+      return new Promise((resolve, reject) => {
+        const request = indexedDB.open('emtb-quick-setup', 1);
+        request.onupgradeneeded = () => request.result.createObjectStore('bike-passes', { keyPath: 'id' });
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+        request.onblocked = () => reject(new Error('Datenbank ist blockiert.'));
+      });
+    }
+
+    function allBikes() {
+      return new Promise((resolve, reject) => {
+        const request = database.transaction('bike-passes').objectStore('bike-passes').getAll();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    }
+
+    function saveBikes(records, append = false) {
+      return new Promise((resolve, reject) => {
+        const transaction = database.transaction('bike-passes', 'readwrite');
+        const store = transaction.objectStore('bike-passes');
+        transaction.oncomplete = resolve;
+        transaction.onabort = () => reject(transaction.error);
+        for (const bike of records) {
+          if (append) store.add(bike);
+          else store.put(bike);
+        }
+      });
+    }
+
+    function selectOptions() {
+      bikes.sort((first, second) => first.name.localeCompare(second.name, 'de') || first.id.localeCompare(second.id));
+      bikeSelect.replaceChildren(new Option(bikes.length ? 'Neues Bike' : 'Noch kein gespeichertes Bike', ''));
+      for (const bike of bikes) bikeSelect.add(new Option(bike.name, bike.id));
+      bikeSelect.value = bikeId;
+      controls();
+    }
+
+    function showBike(id) {
+      const bike = bikes.find(record => record.id === id);
+      bikeId = bike?.id ?? '';
+      bikeSelect.value = bikeId;
+      bikeName.value = bike?.name ?? '';
+      frameNumber.value = bike?.frameNumber ?? '';
+      photos = [...(bike?.photos ?? [])];
+      changed = false;
+      renderPhotos();
+      controls();
+    }
+
+    function photoFigure(photo, urls) {
+      const figure = document.createElement('figure');
+      const img = document.createElement('img');
+      img.alt = photo.name;
+      img.src = URL.createObjectURL(photo.blob);
+      urls.push(img.src);
+      const caption = document.createElement('figcaption');
+      caption.textContent = photo.name;
+      figure.append(img, caption);
+      return figure;
+    }
+
+    function renderPhotos() {
+      photoUrls.forEach(url => URL.revokeObjectURL(url));
+      photoUrls = [];
+      photoList.replaceChildren();
+      photos.forEach((photo, index) => {
+        const figure = photoFigure(photo, photoUrls);
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.textContent = 'Foto entfernen';
+        remove.setAttribute('aria-label', 'Foto entfernen: ' + photo.name);
+        remove.onclick = () => {
+          photos.splice(index, 1);
+          changed = true;
+          renderPhotos();
+          controls();
+          status('Speichere den Fahrradpass, um die Änderung zu übernehmen.');
+        };
+        figure.append(remove);
+        photoList.append(figure);
+      });
+    }
+
+    async function checkPhoto(blob) {
+      if (!imageTypes.includes(blob.type) || blob.size === 0 || blob.size > maxPhotoBytes) {
+        throw new Error('Das Bildformat oder die Dateigröße wird nicht unterstützt.');
+      }
+      const bitmap = await createImageBitmap(blob);
+      bitmap.close();
+    }
+
+    function newId() {
+      return Array.from(crypto.getRandomValues(new Uint32Array(4)), part => part.toString(16).padStart(8, '0')).join('');
+    }
+
+    function switchBike(id) {
+      if (changed && !confirm('Ungespeicherte Eingaben verwerfen?')) {
+        bikeSelect.value = bikeId;
+        return;
+      }
+      showBike(id);
+      status('');
+    }
+
+    bikeSelect.onchange = () => switchBike(bikeSelect.value);
+    get('new-bike').onclick = () => {
+      switchBike('');
+      if (!bikeId) bikeName.focus();
+    };
+    for (const field of [bikeName, frameNumber]) {
+      field.oninput = () => {
+        bikeName.setCustomValidity('');
+        changed = true;
+        controls();
+      };
+    }
+    photoInput.onchange = async () => {
+      const files = Array.from(photoInput.files);
+      photoInput.value = '';
+      if (photos.length + files.length > maxPhotos) {
+        status('Bitte wähle insgesamt höchstens 8 Fotos pro Bike.');
+        return;
+      }
+      busy = true;
+      controls();
+      try {
+        for (const file of files) await checkPhoto(file);
+        photos.push(...files.map(file => ({ name: file.name, blob: file })));
+        changed = changed || files.length > 0;
+        renderPhotos();
+        if (files.length) status('Fotos hinzugefügt. Speichere den Fahrradpass.');
+      } catch {
+        status('Fotos konnten nicht hinzugefügt werden. Prüfe Format und Dateigröße.');
+      } finally {
+        busy = false;
+        controls();
+      }
+    };
+
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const name = bikeName.value.trim();
+      if (!name) {
+        bikeName.setCustomValidity('Bitte gib einen Bike-Namen ein.');
+        bikeName.reportValidity();
+        return;
+      }
+      const bike = { id: bikeId || newId(), name, frameNumber: frameNumber.value.trim(), photos };
+      busy = true;
+      controls();
+      try {
+        await saveBikes([bike], !bikeId);
+        bikes = bikes.filter(record => record.id !== bike.id);
+        bikes.push(bike);
+        bikeId = bike.id;
+        changed = false;
+        selectOptions();
+        status('Fahrradpass gespeichert.');
+      } catch {
+        status('Speichern fehlgeschlagen. Prüfe den verfügbaren Browserspeicher.');
+      } finally {
+        busy = false;
+        controls();
+      }
+    };
+
+    get('copy-number').onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(frameNumber.value.trim());
+        status('Rahmennummer kopiert.');
+      } catch {
+        frameNumber.focus();
+        frameNumber.select();
+        status('Rahmennummer markiert. Du kannst sie jetzt kopieren.');
+      }
+    };
+
+    get('print-bike').onclick = async () => {
+      const bike = bikes.find(record => record.id === bikeId);
+      if (!bike || changed) return;
+      const article = get('print-pass');
+      const heading = document.createElement('h1');
+      heading.textContent = 'Fahrradpass · ' + bike.name;
+      const number = document.createElement('p');
+      number.textContent = 'Rahmennummer: ' + (bike.frameNumber || 'Keine Angabe');
+      printUrls.forEach(url => URL.revokeObjectURL(url));
+      printUrls = [];
+      article.replaceChildren(heading, number, ...bike.photos.map(photo => photoFigure(photo, printUrls)));
+      try {
+        await Promise.all(Array.from(article.querySelectorAll('img'), img => img.decode()));
+        window.print();
+      } catch {
+        status('Die Druckansicht konnte die Fotos nicht laden.');
+      }
+    };
+
+    function readDataUrl(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    get('export-backup').onclick = async () => {
+      busy = true;
+      controls();
+      try {
+        const records = [];
+        for (const { name, frameNumber, photos } of bikes) {
+          const images = await Promise.all(photos.map(async photo => ({
+            name: photo.name,
+            data: await readDataUrl(photo.blob)
+          })));
+          records.push({ name, frameNumber, photos: images });
+        }
+        const blob = new Blob([JSON.stringify({ format: 'emtb-fahrradpass', version: 1, bikes: records })], { type: 'application/json' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'emtb-fahrradpaesse.json';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+        status('Sicherungsdatei erstellt.');
+      } catch {
+        status('Die Sicherung konnte nicht erstellt werden.');
+      } finally {
+        busy = false;
+        controls();
+      }
+    };
+
+    async function importRecords(file) {
+      const backup = JSON.parse(await file.text());
+      if (backup?.format !== 'emtb-fahrradpass' || backup.version !== 1 || !Array.isArray(backup.bikes)) {
+        throw new Error('Unbekanntes Sicherungsformat.');
+      }
+      const imported = [];
+      for (const bike of backup.bikes) {
+        if (typeof bike?.name !== 'string' || !bike.name.trim() || bike.name.length > 120 ||
+            typeof bike.frameNumber !== 'string' || bike.frameNumber.length > 120 ||
+            !Array.isArray(bike.photos) || bike.photos.length > maxPhotos) {
+          throw new Error('Ungültige Fahrraddaten.');
+        }
+        const photos = [];
+        for (const photo of bike.photos) {
+          if (typeof photo?.name !== 'string' || typeof photo.data !== 'string' ||
+              photo.data.length > Math.ceil(maxPhotoBytes / 3) * 4 + 30 ||
+              !/^data:image\/(jpeg|png|webp);base64,/.test(photo.data)) {
+            throw new Error('Ungültige Fotodaten.');
+          }
+          const [header, encoded] = photo.data.split(',');
+          const data = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
+          const blob = new Blob([data], { type: header.slice(5, -7) });
+          await checkPhoto(blob);
+          photos.push({ name: photo.name, blob });
+        }
+        imported.push({ id: newId(), name: bike.name, frameNumber: bike.frameNumber, photos });
+      }
+      return imported;
+    }
+
+    get('import-backup').onclick = () => backupFile.click();
+    backupFile.onchange = async () => {
+      const file = backupFile.files[0];
+      backupFile.value = '';
+      if (!file) return;
+      busy = true;
+      controls();
+      try {
+        const imported = await importRecords(file);
+        await saveBikes(imported, true);
+        bikes.push(...imported);
+        if (!changed && imported.length) showBike(imported[0].id);
+        selectOptions();
+        status(imported.length === 1 ? '1 Fahrradpass importiert.' : imported.length + ' Fahrradpässe importiert.');
+      } catch {
+        status('Import fehlgeschlagen. Prüfe die Sicherungsdatei und den verfügbaren Browserspeicher.');
+      } finally {
+        busy = false;
+        controls();
+      }
+    };
+
+    window.addEventListener('beforeunload', event => {
+      if (changed) event.preventDefault();
+    });
+
+    async function initialize() {
+      try {
+        database = await openDatabase();
+        bikes = await allBikes();
+        selectOptions();
+        showBike(bikes[0]?.id ?? '');
+      } catch {
+        database = null;
+        controls();
+        status('Der lokale Browserspeicher ist nicht verfügbar.');
+      }
+    }
+
+    initialize();
+  </script>
+</body>
+</html>

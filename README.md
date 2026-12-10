@@ -17,7 +17,7 @@ Projektbeschreibung für eine mobiloptimierte Web-App zum Speichern, Abrufen und
 | SAG | Zielwert in Prozent und gemessene Einfederung in mm je Bauteil erfassen. Zielwert in mm, Ist-Wert in Prozent und Abweichung anzeigen. 20–30 % als Schnellauswahl und freies Prozentfeld anbieten. |
 | Cockpit | Tatsächliche Lenkerbreite in mm speichern. Links und rechts Bremshebel-Reichweite am Kontaktpunkt des Zeigefingers und Neigungswinkel gegenüber der Waagerechten erfassen. Optional den Abstand zwischen der Innenseite des Griffs und der Hebelschelle dokumentieren. Kurze Messhinweise im Formular anzeigen. |
 | Testfahrten | Datum, Strecke, Untergrund, Reifen- und Fahrwerkseinstellungen, Änderung und Fahrgefühl pro Fahrt festhalten. Zwei Fahrten und ihre Einstellungen vergleichen. |
-| Herstellerhinweise | Messanleitungen anbieten und bei eindeutigem Komponentenmodell die passende Herstellerquelle verlinken. |
+| Messhilfe | Kurz erklären, wie die eigenen Werte gemessen und eingetragen werden. Für modellbezogene Einstellwerte und Grenzwerte gilt die Betriebsanleitung der jeweiligen Komponente. |
 | Sicherung und Gerätewechsel | Bike-Profile, Setup-Verläufe und Testfahrten als Datei exportieren und auf einem anderen Gerät importieren. Ungültige Dateien verständlich melden und vorhandene Daten erhalten. |
 | Bedienung und Speicherung | Mobil bedienbare Eingaben, sichtbare Einheiten und verständliche Validierung. Profile, Einstellungen und Testfahrten lokal im selben Browser wieder öffnen können. |
 
@@ -46,5 +46,3 @@ ShockWiz dient als Anregung für die Auswahl der Fahrwerkseinstellungen und Beob
 | Mobile Bedienung und Persistenz | Zwei Profile lassen sich auf dem Smartphone erfassen, wechseln und nach Neuladen wieder öffnen. Eine geänderte Einstellung lässt sich mit der vorherigen Testfahrt vergleichen. |
 | Abruf und Setup-Verlauf | „Tour – bewährt“ ist direkt abrufbar. Eine Kopie „Trail – Test“ mit geänderter Zugstufe lässt den gespeicherten Tour-Stand unverändert. |
 | Export und Import | Eine Sicherung auf einem anderen Gerät öffnen und alle Profile, Setups und Testfahrten wiederfinden. Eine ungültige Datei lässt vorhandene Daten unverändert. |
-
-Eine mögliche spätere Erweiterung sind vorausgefüllte Komponentenprofile mit Herstellerquellen.

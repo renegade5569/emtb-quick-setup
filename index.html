@@ -76,6 +76,29 @@
         <h2 class="setup-group">Fahrwerk und SAG</h2>
         <label for="fork-travel">Gabel-Federweg (mm, optional)</label>
         <input id="fork-travel" inputmode="decimal" maxlength="24">
+        <label for="shock-type">Dämpfertyp</label>
+        <select id="shock-type">
+          <option value="">Keine Angabe</option>
+          <option value="air">Luftdämpfer</option>
+          <option value="coil">Coil-Dämpfer (Stahlfeder)</option>
+        </select>
+        <fieldset id="air-settings" class="setup-group" hidden>
+          <legend>Luftfeder</legend>
+          <label for="shock-air-pressure">Luftdruck</label>
+          <input id="shock-air-pressure" inputmode="decimal" maxlength="24">
+          <label for="shock-air-unit">Druckeinheit</label>
+          <select id="shock-air-unit"><option value="psi">psi</option><option value="bar">bar</option></select>
+        </fieldset>
+        <fieldset id="coil-settings" class="setup-group" hidden>
+          <legend>Stahlfeder</legend>
+          <label for="shock-spring-rate">Federhärte</label>
+          <input id="shock-spring-rate" inputmode="decimal" maxlength="24">
+          <label for="shock-spring-unit">Einheit der Federhärte</label>
+          <select id="shock-spring-unit"><option value="lb/in">lb/in</option><option value="N/mm">N/mm</option></select>
+          <label for="shock-preload">Federvorspannung (Umdrehungen ab Anlagepunkt)</label>
+          <input id="shock-preload" inputmode="decimal" maxlength="24" aria-describedby="shock-preload-hint">
+          <p id="shock-preload-hint" class="hint">Übernimm den Bezugspunkt und die zulässige Vorspannung aus der Betriebsanleitung.</p>
+        </fieldset>
         <label for="shock-stroke">Dämpferhub (mm, optional)</label>
         <input id="shock-stroke" inputmode="decimal" maxlength="24" aria-describedby="shock-stroke-hint">
         <p id="shock-stroke-hint" class="hint">Hub des Dämpfers. Bei einem Hardtail bleibt das Feld leer.</p>
@@ -96,6 +119,35 @@
         <label for="shock-measured">Gemessener SAG (mm)</label>
         <input id="shock-measured" inputmode="decimal" maxlength="24">
           <p><output id="shock-result" aria-live="polite"></output></p>
+        </fieldset>
+        <details id="coil-guide" class="setup-group" hidden>
+          <summary>Coil-Dämpfer einstellen</summary>
+          <ol>
+            <li><strong>Federhärte und SAG prüfen.</strong> Mit Fahrerausrüstung in normaler Fahrposition messen. Die Messmethode und die Stellung der Druckstufe stehen in der Anleitung.</li>
+            <li><strong>Vorspannung fein anpassen.</strong> Die Vorspannung verändert den SAG, die Federrate bleibt gleich. Ist der Ziel-SAG innerhalb der erlaubten Vorspannung nicht erreichbar, prüfe bei zu viel SAG eine härtere und bei zu wenig SAG eine weichere Feder.</li>
+            <li><strong>Zugstufe abstimmen.</strong> Wenn das Heck nach einem Schlag nachschwingt oder kickt, kann langsameres Ausfedern helfen. Sackt es über mehrere Schläge zunehmend ein, kann schnelleres Ausfedern helfen.</li>
+            <li><strong>Druckstufe abstimmen.</strong> LSC betrifft langsamere Einfederbewegungen, etwa beim Bremsen. HSC betrifft schnelle Einfederbewegungen, etwa bei harten Schlägen. Passe jeweils eine Einstellung an und prüfe sie auf einer bekannten Strecke.</li>
+          </ol>
+        </details>
+        <details id="air-guide" class="setup-group" hidden>
+          <summary>Luftdämpfer einstellen</summary>
+          <ol>
+            <li><strong>Luftdruck und SAG prüfen.</strong> Beginne mit der Anleitung zum Dämpfer. Gleiche die Luftkammern nach Anleitung aus und miss den SAG in Fahrposition mit Ausrüstung.</li>
+            <li><strong>Zugstufe abstimmen.</strong> Prüfe das Ausfedern auf einer bekannten Strecke.</li>
+            <li><strong>Druckstufe abstimmen.</strong> Passe die verfügbaren Regler einzeln an und halte die Testeinstellung fest.</li>
+          </ol>
+        </details>
+        <fieldset id="shock-damping" class="setup-group" hidden>
+          <legend>Dämpfung am Heck</legend>
+          <p class="hint">Trage ein, was dein Dämpfer einstellen lässt. Halte bei Klicks den Bezugspunkt fest, etwa „6 Klicks ab geschlossen“.</p>
+          <label for="shock-rebound">Zugstufe (Rebound)</label>
+          <input id="shock-rebound" maxlength="120">
+          <label for="shock-compression">Druckstufe (ein Regler oder Hebel)</label>
+          <input id="shock-compression" maxlength="120">
+          <label for="shock-lsc">Low-Speed-Druckstufe (LSC)</label>
+          <input id="shock-lsc" maxlength="120">
+          <label for="shock-hsc">High-Speed-Druckstufe (HSC)</label>
+          <input id="shock-hsc" maxlength="120">
         </fieldset>
         <h2 class="setup-group">Fahrradpass</h2>
         <label for="frame-number">Rahmennummer</label>
@@ -133,6 +185,15 @@
     const bikeCategory = get('bike-category');
     const forkTravel = get('fork-travel');
     const shockStroke = get('shock-stroke');
+    const shockType = get('shock-type');
+    const airUnit = get('shock-air-unit');
+    const springUnit = get('shock-spring-unit');
+    const dampingFields = {
+      shockRebound: get('shock-rebound'),
+      shockCompression: get('shock-compression'),
+      shockLsc: get('shock-lsc'),
+      shockHsc: get('shock-hsc')
+    };
     const setupFields = {
       riderWeight: get('rider-weight'),
       frontPressure: get('front-pressure'),
@@ -140,6 +201,9 @@
       forkTravel,
       shockStroke,
       shockLength: get('shock-length'),
+      shockAirPressure: get('shock-air-pressure'),
+      shockSpringRate: get('shock-spring-rate'),
+      shockPreload: get('shock-preload'),
       forkTarget: get('fork-target'),
       forkMeasured: get('fork-measured'),
       shockTarget: get('shock-target'),
@@ -243,13 +307,42 @@
     }
 
     function readSetup() {
-      return Object.fromEntries(Object.entries(setupFields).map(([key, field]) => [key, readDecimal(field.value)]));
+      return Object.fromEntries(Object.entries(setupFields).map(([key, field]) => [
+        key, field.disabled ? null : readDecimal(field.value)
+      ]));
+    }
+
+    function updateShockType() {
+      const isAir = shockType.value === 'air';
+      const isCoil = shockType.value === 'coil';
+      get('air-settings').hidden = !isAir;
+      get('coil-settings').hidden = !isCoil;
+      get('air-guide').hidden = !isAir;
+      get('coil-guide').hidden = !isCoil;
+      get('shock-damping').hidden = !shockType.value;
+      setupFields.shockAirPressure.disabled = !isAir;
+      setupFields.shockSpringRate.disabled = !isCoil;
+      setupFields.shockPreload.disabled = !isCoil;
+    }
+
+    function readShockSettings() {
+      return {
+        shockType: shockType.value,
+        shockAirUnit: shockType.value === 'air' ? airUnit.value : 'psi',
+        shockSpringUnit: shockType.value === 'coil' ? springUnit.value : 'lb/in',
+        ...Object.fromEntries(Object.entries(dampingFields).map(([key, field]) => [
+          key, shockType.value ? field.value.trim() : ''
+        ]))
+      };
     }
 
     function setupErrors(setup) {
       const errors = {};
-      for (const key of ['riderWeight', 'frontPressure', 'rearPressure', 'forkTravel', 'shockStroke', 'shockLength']) {
+      for (const key of ['riderWeight', 'frontPressure', 'rearPressure', 'forkTravel', 'shockStroke', 'shockLength', 'shockAirPressure', 'shockSpringRate']) {
         if (setup[key] != null && !positiveValue(setup[key])) errors[key] = 'Bitte gib eine Zahl größer als null ein.';
+      }
+      if (setup.shockPreload != null && !(Number.isFinite(setup.shockPreload) && setup.shockPreload >= 0)) {
+        errors.shockPreload = 'Bitte gib eine Zahl ab null ein.';
       }
       for (const [part, travel] of [['fork', setup.forkTravel], ['shock', setup.shockStroke]]) {
         const target = part + 'Target';
@@ -299,6 +392,11 @@
       bikeCategory.value = bike?.category ?? '';
       get('category-description').textContent = categoryDescriptions.get(bikeCategory.value);
       for (const [key, field] of Object.entries(setupFields)) field.value = bike?.[key] ?? '';
+      shockType.value = bike?.shockType ?? '';
+      airUnit.value = bike?.shockAirUnit ?? 'psi';
+      springUnit.value = bike?.shockSpringUnit ?? 'lb/in';
+      for (const [key, field] of Object.entries(dampingFields)) field.value = bike?.[key] ?? '';
+      updateShockType();
       updateSetup();
       photos = [...(bike?.photos ?? [])];
       changed = false;
@@ -366,7 +464,7 @@
       switchBike('');
       if (!bikeId) bikeName.focus();
     };
-    for (const field of [bikeName, frameNumber, ...Object.values(setupFields)]) {
+    for (const field of [bikeName, frameNumber, ...Object.values(setupFields), ...Object.values(dampingFields), airUnit, springUnit]) {
       field.oninput = () => {
         bikeName.setCustomValidity('');
         updateSetup();
@@ -374,6 +472,13 @@
         controls();
       };
     }
+    shockType.onchange = () => {
+      updateShockType();
+      updateSetup();
+      changed = true;
+      controls();
+    };
+
     bikeCategory.onchange = () => {
       get('category-description').textContent = categoryDescriptions.get(bikeCategory.value);
       changed = true;
@@ -417,6 +522,7 @@
         frameNumber: frameNumber.value.trim(),
         category: bikeCategory.value,
         ...readSetup(),
+        ...readShockSettings(),
         photos
       };
       busy = true;
@@ -516,6 +622,18 @@
             !Array.isArray(bike.photos) || bike.photos.length > maxPhotos) {
           throw new Error('Ungültige Fahrraddaten.');
         }
+        const shock = {
+          shockType: bike.shockType ?? '',
+          shockAirUnit: bike.shockAirUnit ?? 'psi',
+          shockSpringUnit: bike.shockSpringUnit ?? 'lb/in',
+          ...Object.fromEntries(Object.keys(dampingFields).map(key => [key, bike[key] ?? '']))
+        };
+        if (!['', 'air', 'coil'].includes(shock.shockType) ||
+            !['psi', 'bar'].includes(shock.shockAirUnit) ||
+            !['lb/in', 'N/mm'].includes(shock.shockSpringUnit) ||
+            Object.keys(dampingFields).some(key => typeof shock[key] !== 'string' || shock[key].length > 120)) {
+          throw new Error('Ungültige Dämpferdaten.');
+        }
         const setup = Object.fromEntries(Object.keys(setupFields).map(key => [key, bike[key] ?? null]));
         if (Object.values(setup).some(value => value !== null && !Number.isFinite(value)) ||
             Object.keys(setupErrors(setup)).length) {
@@ -540,6 +658,7 @@
           frameNumber: bike.frameNumber,
           category: bike.category ?? '',
           ...setup,
+          ...shock,
           photos
         });
       }

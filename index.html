@@ -20,6 +20,9 @@
     button.primary { background: #b6e99f; color: #131e13; border-color: #b6e99f; font-weight: 700; }
     button:disabled { opacity: .55; cursor: default; }
     :focus-visible { outline: 2px solid #d5fbc3; outline-offset: 3px; }
+    .setup-group { min-width: 0; border: 1px solid #405249; border-radius: .6rem; padding: .6rem .8rem; margin: 1rem 0; }
+    .setup-group legend { padding: 0 .25rem; font-weight: 700; }
+    .setup-group output { white-space: pre-line; }
     .actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: .9rem; }
     .hint { color: #c1d0c4; font-size: .9rem; margin: .4rem 0; }
     #status { position: sticky; bottom: .5rem; z-index: 1; background: #101713; color: #d3efcc; border-radius: .35rem; padding: .45rem .7rem; margin: .5rem 0; }
@@ -62,11 +65,39 @@
           <option value="downhill">Downhill</option>
         </select>
         <p id="category-description" class="hint" aria-live="polite"></p>
+        <h2 class="setup-group">Fahrer und Reifen</h2>
+        <label for="rider-weight">Fahrergewicht inkl. Ausrüstung (kg)</label>
+        <input id="rider-weight" inputmode="decimal" maxlength="24">
+        <label for="front-pressure">Reifendruck vorne (bar)</label>
+        <input id="front-pressure" inputmode="decimal" maxlength="24">
+        <label for="rear-pressure">Reifendruck hinten (bar)</label>
+        <input id="rear-pressure" inputmode="decimal" maxlength="24">
+        <p class="hint">Du kannst Dezimalwerte mit Komma oder Punkt eingeben.</p>
+        <h2 class="setup-group">Fahrwerk und SAG</h2>
         <label for="fork-travel">Gabel-Federweg (mm, optional)</label>
-        <input id="fork-travel" type="number" inputmode="decimal" min="0.1" step="any">
+        <input id="fork-travel" inputmode="decimal" maxlength="24">
         <label for="shock-stroke">Dämpferhub (mm, optional)</label>
-        <input id="shock-stroke" type="number" inputmode="decimal" min="0.1" step="any" aria-describedby="shock-stroke-hint">
+        <input id="shock-stroke" inputmode="decimal" maxlength="24" aria-describedby="shock-stroke-hint">
         <p id="shock-stroke-hint" class="hint">Hub des Dämpfers. Bei einem Hardtail bleibt das Feld leer.</p>
+        <label for="shock-length">Dämpfer-Einbaulänge (mm, optional)</label>
+        <input id="shock-length" inputmode="decimal" maxlength="24">
+        <fieldset class="setup-group">
+          <legend>SAG der Gabel</legend>
+        <label for="fork-target">Ziel-SAG (%)</label>
+        <input id="fork-target" inputmode="decimal" maxlength="24">
+        <label for="fork-measured">Gemessener SAG (mm)</label>
+        <input id="fork-measured" inputmode="decimal" maxlength="24">
+          <p><output id="fork-result" aria-live="polite"></output></p>
+        </fieldset>
+        <fieldset class="setup-group">
+          <legend>SAG des Dämpfers</legend>
+        <label for="shock-target">Ziel-SAG (%)</label>
+        <input id="shock-target" inputmode="decimal" maxlength="24">
+        <label for="shock-measured">Gemessener SAG (mm)</label>
+        <input id="shock-measured" inputmode="decimal" maxlength="24">
+          <p><output id="shock-result" aria-live="polite"></output></p>
+        </fieldset>
+        <h2 class="setup-group">Fahrradpass</h2>
         <label for="frame-number">Rahmennummer</label>
         <input id="frame-number" maxlength="120" spellcheck="false" autocomplete="off">
         <label for="photo-input">Fotos hinzufügen</label>
@@ -102,6 +133,19 @@
     const bikeCategory = get('bike-category');
     const forkTravel = get('fork-travel');
     const shockStroke = get('shock-stroke');
+    const setupFields = {
+      riderWeight: get('rider-weight'),
+      frontPressure: get('front-pressure'),
+      rearPressure: get('rear-pressure'),
+      forkTravel,
+      shockStroke,
+      shockLength: get('shock-length'),
+      forkTarget: get('fork-target'),
+      forkMeasured: get('fork-measured'),
+      shockTarget: get('shock-target'),
+      shockMeasured: get('shock-measured')
+    };
+    const decimalOutput = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
     const categoryDescriptions = new Map([
       ['', 'Wähle die Kategorie nach dem Einsatz. Der tatsächliche Federweg hängt vom Bike ab.'],
       ['xc', 'Auf effizientes Pedalieren, Anstiege und schnelle Rennrunden ausgelegt. Meist mit kürzerem Federweg.'],
@@ -178,6 +222,74 @@
       controls();
     }
 
+    function readDecimal(value) {
+      const trimmed = value.trim();
+      if (!trimmed) return null;
+      if (!/^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(trimmed)) return NaN;
+      return Number(trimmed.replace(',', '.'));
+    }
+
+    function positiveValue(value) {
+      return Number.isFinite(value) && value > 0;
+    }
+
+    function sagValues(travel, target, measured) {
+      return {
+        goal: positiveValue(travel) && target !== null && target >= 0 && target <= 100
+          ? travel * (target / 100) : null,
+        actual: positiveValue(travel) && measured !== null && measured >= 0 && measured <= travel
+          ? (measured / travel) * 100 : null
+      };
+    }
+
+    function readSetup() {
+      return Object.fromEntries(Object.entries(setupFields).map(([key, field]) => [key, readDecimal(field.value)]));
+    }
+
+    function setupErrors(setup) {
+      const errors = {};
+      for (const key of ['riderWeight', 'frontPressure', 'rearPressure', 'forkTravel', 'shockStroke', 'shockLength']) {
+        if (setup[key] != null && !positiveValue(setup[key])) errors[key] = 'Bitte gib eine Zahl größer als null ein.';
+      }
+      for (const [part, travel] of [['fork', setup.forkTravel], ['shock', setup.shockStroke]]) {
+        const target = part + 'Target';
+        const measured = part + 'Measured';
+        if (setup[target] != null && !(setup[target] >= 0 && setup[target] <= 100)) {
+          errors[target] = 'Bitte gib einen Ziel-SAG zwischen 0 und 100 % ein.';
+        }
+        if (setup[measured] != null && !(Number.isFinite(setup[measured]) && setup[measured] >= 0)) {
+          errors[measured] = 'Bitte gib eine Zahl ab null ein.';
+        }
+        for (const key of [target, measured]) {
+          if (setup[key] != null && !positiveValue(travel) && !errors[key]) {
+            errors[key] = part === 'fork' ? 'Bitte gib zuerst den Gabel-Federweg ein.' : 'Bitte gib zuerst den Dämpferhub ein.';
+          }
+        }
+        if (positiveValue(travel) && setup[measured] > travel) {
+          errors[measured] = part === 'fork' ? 'Der gemessene SAG darf den Federweg nicht überschreiten.' : 'Der gemessene SAG darf den Dämpferhub nicht überschreiten.';
+        }
+      }
+      return errors;
+    }
+
+    function updateSetup() {
+      const setup = readSetup();
+      const errors = setupErrors(setup);
+      for (const [key, field] of Object.entries(setupFields)) field.setCustomValidity(errors[key] ?? '');
+      for (const [part, travel] of [['fork', setup.forkTravel], ['shock', setup.shockStroke]]) {
+        const { goal, actual } = sagValues(travel, setup[part + 'Target'], setup[part + 'Measured']);
+        const lines = [];
+        if (goal !== null) lines.push('Ziel-SAG: ' + decimalOutput.format(goal) + ' mm');
+        if (actual !== null) lines.push('Ist-SAG: ' + decimalOutput.format(actual) + ' %');
+        if (goal !== null && actual !== null) {
+          lines.push('Abweichung vom Ziel: ' + decimalOutput.format(actual - setup[part + 'Target']) + ' Prozentpunkte');
+        }
+        const output = get(part + '-result');
+        const result = lines.join('\n') || errors[part + 'Target'] || errors[part + 'Measured'] || '';
+        if (output.textContent !== result) output.textContent = result;
+      }
+    }
+
     function showBike(id) {
       const bike = bikes.find(record => record.id === id);
       bikeId = bike?.id ?? '';
@@ -186,8 +298,8 @@
       frameNumber.value = bike?.frameNumber ?? '';
       bikeCategory.value = bike?.category ?? '';
       get('category-description').textContent = categoryDescriptions.get(bikeCategory.value);
-      forkTravel.value = bike?.forkTravel ?? '';
-      shockStroke.value = bike?.shockStroke ?? '';
+      for (const [key, field] of Object.entries(setupFields)) field.value = bike?.[key] ?? '';
+      updateSetup();
       photos = [...(bike?.photos ?? [])];
       changed = false;
       renderPhotos();
@@ -254,9 +366,10 @@
       switchBike('');
       if (!bikeId) bikeName.focus();
     };
-    for (const field of [bikeName, frameNumber, forkTravel, shockStroke]) {
+    for (const field of [bikeName, frameNumber, ...Object.values(setupFields)]) {
       field.oninput = () => {
         bikeName.setCustomValidity('');
+        updateSetup();
         changed = true;
         controls();
       };
@@ -303,8 +416,7 @@
         name,
         frameNumber: frameNumber.value.trim(),
         category: bikeCategory.value,
-        forkTravel: forkTravel.value ? forkTravel.valueAsNumber : null,
-        shockStroke: shockStroke.value ? shockStroke.valueAsNumber : null,
+        ...readSetup(),
         photos
       };
       busy = true;
@@ -369,12 +481,12 @@
       controls();
       try {
         const records = [];
-        for (const { name, frameNumber, category, forkTravel, shockStroke, photos } of bikes) {
+        for (const { id, photos, ...values } of bikes) {
           const images = await Promise.all(photos.map(async photo => ({
             name: photo.name,
             data: await readDataUrl(photo.blob)
           })));
-          records.push({ name, frameNumber, category, forkTravel, shockStroke, photos: images });
+          records.push({ ...values, photos: images });
         }
         const blob = new Blob([JSON.stringify({ format: 'emtb-fahrradpass', version: 1, bikes: records })], { type: 'application/json' });
         const link = document.createElement('a');
@@ -391,10 +503,6 @@
       }
     };
 
-    function validOptionalTravel(value) {
-      return value == null || (Number.isFinite(value) && value >= 0.1);
-    }
-
     async function importRecords(file) {
       const backup = JSON.parse(await file.text());
       if (backup?.format !== 'emtb-fahrradpass' || backup.version !== 1 || !Array.isArray(backup.bikes)) {
@@ -405,9 +513,13 @@
         if (typeof bike?.name !== 'string' || !bike.name.trim() || bike.name.length > 120 ||
             typeof bike.frameNumber !== 'string' || bike.frameNumber.length > 120 ||
             !categoryDescriptions.has(bike.category ?? '') ||
-            !validOptionalTravel(bike.forkTravel) || !validOptionalTravel(bike.shockStroke) ||
             !Array.isArray(bike.photos) || bike.photos.length > maxPhotos) {
           throw new Error('Ungültige Fahrraddaten.');
+        }
+        const setup = Object.fromEntries(Object.keys(setupFields).map(key => [key, bike[key] ?? null]));
+        if (Object.values(setup).some(value => value !== null && !Number.isFinite(value)) ||
+            Object.keys(setupErrors(setup)).length) {
+          throw new Error('Ungültige Setup-Daten.');
         }
         const photos = [];
         for (const photo of bike.photos) {
@@ -427,8 +539,7 @@
           name: bike.name,
           frameNumber: bike.frameNumber,
           category: bike.category ?? '',
-          forkTravel: bike.forkTravel ?? null,
-          shockStroke: bike.shockStroke ?? null,
+          ...setup,
           photos
         });
       }

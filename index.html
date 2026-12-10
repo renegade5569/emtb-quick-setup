@@ -88,8 +88,16 @@
         </fieldset>
         <p class="hint">Du kannst Dezimalwerte mit Komma oder Punkt eingeben.</p>
         <h2 class="setup-group">Fahrwerk und SAG</h2>
+        <label for="fork-brand">Hersteller der Federgabel</label>
+        <input id="fork-brand" maxlength="120">
+        <label for="fork-model">Modell der Federgabel</label>
+        <input id="fork-model" maxlength="120">
         <label for="fork-travel">Gabel-Federweg (mm, optional)</label>
         <input id="fork-travel" inputmode="decimal" maxlength="24">
+        <label for="shock-brand">Hersteller des Dämpfers</label>
+        <input id="shock-brand" maxlength="120">
+        <label for="shock-model">Modell des Dämpfers</label>
+        <input id="shock-model" maxlength="120">
         <label for="shock-type">Dämpfertyp</label>
         <select id="shock-type">
           <option value="">Keine Angabe</option>
@@ -202,11 +210,15 @@
     const shockType = get('shock-type');
     const airUnit = get('shock-air-unit');
     const springUnit = get('shock-spring-unit');
-    const tireFields = {
+    const componentFields = {
       frontTireBrand: get('front-tire-brand'),
       frontTireModel: get('front-tire-model'),
       rearTireBrand: get('rear-tire-brand'),
-      rearTireModel: get('rear-tire-model')
+      rearTireModel: get('rear-tire-model'),
+      forkBrand: get('fork-brand'),
+      forkModel: get('fork-model'),
+      shockBrand: get('shock-brand'),
+      shockModel: get('shock-model')
     };
     const dampingFields = {
       shockRebound: get('shock-rebound'),
@@ -415,7 +427,7 @@
       shockType.value = bike?.shockType ?? '';
       airUnit.value = bike?.shockAirUnit ?? 'psi';
       springUnit.value = bike?.shockSpringUnit ?? 'lb/in';
-      for (const [key, field] of Object.entries({ ...dampingFields, ...tireFields })) field.value = bike?.[key] ?? '';
+      for (const [key, field] of Object.entries({ ...dampingFields, ...componentFields })) field.value = bike?.[key] ?? '';
       updateShockType();
       updateSetup();
       photos = [...(bike?.photos ?? [])];
@@ -484,7 +496,7 @@
       switchBike('');
       if (!bikeId) bikeName.focus();
     };
-    for (const field of [bikeName, frameNumber, ...Object.values(setupFields), ...Object.values(dampingFields), ...Object.values(tireFields), airUnit, springUnit]) {
+    for (const field of [bikeName, frameNumber, ...Object.values(setupFields), ...Object.values(dampingFields), ...Object.values(componentFields), airUnit, springUnit]) {
       field.oninput = () => {
         bikeName.setCustomValidity('');
         updateSetup();
@@ -543,7 +555,7 @@
         category: bikeCategory.value,
         ...readSetup(),
         ...readShockSettings(),
-        ...Object.fromEntries(Object.entries(tireFields).map(([key, field]) => [key, field.value.trim()])),
+        ...Object.fromEntries(Object.entries(componentFields).map(([key, field]) => [key, field.value.trim()])),
         photos
       };
       busy = true;
@@ -643,9 +655,9 @@
             !Array.isArray(bike.photos) || bike.photos.length > maxPhotos) {
           throw new Error('Ungültige Fahrraddaten.');
         }
-        const tires = Object.fromEntries(Object.keys(tireFields).map(key => [key, bike[key] ?? '']));
-        if (Object.values(tires).some(value => typeof value !== 'string' || value.length > 120)) {
-          throw new Error('Ungültige Reifendaten.');
+        const components = Object.fromEntries(Object.keys(componentFields).map(key => [key, bike[key] ?? '']));
+        if (Object.values(components).some(value => typeof value !== 'string' || value.length > 120)) {
+          throw new Error('Ungültige Hersteller- oder Modellangaben.');
         }
         const shock = {
           shockType: bike.shockType ?? '',
@@ -684,7 +696,7 @@
           category: bike.category ?? '',
           ...setup,
           ...shock,
-          ...tires,
+          ...components,
           photos
         });
       }

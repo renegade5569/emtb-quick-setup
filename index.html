@@ -68,10 +68,24 @@
         <h2 class="setup-group">Fahrer und Reifen</h2>
         <label for="rider-weight">Fahrergewicht inkl. Ausrüstung (kg)</label>
         <input id="rider-weight" inputmode="decimal" maxlength="24">
-        <label for="front-pressure">Reifendruck vorne (bar)</label>
-        <input id="front-pressure" inputmode="decimal" maxlength="24">
-        <label for="rear-pressure">Reifendruck hinten (bar)</label>
-        <input id="rear-pressure" inputmode="decimal" maxlength="24">
+        <fieldset class="setup-group">
+          <legend>Vorderreifen</legend>
+          <label for="front-tire-brand">Reifenmarke vorne</label>
+          <input id="front-tire-brand" maxlength="120">
+          <label for="front-tire-model">Reifenmodell / Typ vorne</label>
+          <input id="front-tire-model" maxlength="120">
+          <label for="front-pressure">Reifendruck vorne (bar)</label>
+          <input id="front-pressure" inputmode="decimal" maxlength="24">
+        </fieldset>
+        <fieldset class="setup-group">
+          <legend>Hinterreifen</legend>
+          <label for="rear-tire-brand">Reifenmarke hinten</label>
+          <input id="rear-tire-brand" maxlength="120">
+          <label for="rear-tire-model">Reifenmodell / Typ hinten</label>
+          <input id="rear-tire-model" maxlength="120">
+          <label for="rear-pressure">Reifendruck hinten (bar)</label>
+          <input id="rear-pressure" inputmode="decimal" maxlength="24">
+        </fieldset>
         <p class="hint">Du kannst Dezimalwerte mit Komma oder Punkt eingeben.</p>
         <h2 class="setup-group">Fahrwerk und SAG</h2>
         <label for="fork-travel">Gabel-Federweg (mm, optional)</label>
@@ -188,6 +202,12 @@
     const shockType = get('shock-type');
     const airUnit = get('shock-air-unit');
     const springUnit = get('shock-spring-unit');
+    const tireFields = {
+      frontTireBrand: get('front-tire-brand'),
+      frontTireModel: get('front-tire-model'),
+      rearTireBrand: get('rear-tire-brand'),
+      rearTireModel: get('rear-tire-model')
+    };
     const dampingFields = {
       shockRebound: get('shock-rebound'),
       shockCompression: get('shock-compression'),
@@ -395,7 +415,7 @@
       shockType.value = bike?.shockType ?? '';
       airUnit.value = bike?.shockAirUnit ?? 'psi';
       springUnit.value = bike?.shockSpringUnit ?? 'lb/in';
-      for (const [key, field] of Object.entries(dampingFields)) field.value = bike?.[key] ?? '';
+      for (const [key, field] of Object.entries({ ...dampingFields, ...tireFields })) field.value = bike?.[key] ?? '';
       updateShockType();
       updateSetup();
       photos = [...(bike?.photos ?? [])];
@@ -464,7 +484,7 @@
       switchBike('');
       if (!bikeId) bikeName.focus();
     };
-    for (const field of [bikeName, frameNumber, ...Object.values(setupFields), ...Object.values(dampingFields), airUnit, springUnit]) {
+    for (const field of [bikeName, frameNumber, ...Object.values(setupFields), ...Object.values(dampingFields), ...Object.values(tireFields), airUnit, springUnit]) {
       field.oninput = () => {
         bikeName.setCustomValidity('');
         updateSetup();
@@ -523,6 +543,7 @@
         category: bikeCategory.value,
         ...readSetup(),
         ...readShockSettings(),
+        ...Object.fromEntries(Object.entries(tireFields).map(([key, field]) => [key, field.value.trim()])),
         photos
       };
       busy = true;
@@ -622,6 +643,10 @@
             !Array.isArray(bike.photos) || bike.photos.length > maxPhotos) {
           throw new Error('Ungültige Fahrraddaten.');
         }
+        const tires = Object.fromEntries(Object.keys(tireFields).map(key => [key, bike[key] ?? '']));
+        if (Object.values(tires).some(value => typeof value !== 'string' || value.length > 120)) {
+          throw new Error('Ungültige Reifendaten.');
+        }
         const shock = {
           shockType: bike.shockType ?? '',
           shockAirUnit: bike.shockAirUnit ?? 'psi',
@@ -659,6 +684,7 @@
           category: bike.category ?? '',
           ...setup,
           ...shock,
+          ...tires,
           photos
         });
       }

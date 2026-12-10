@@ -52,6 +52,21 @@
       <fieldset id="bike-fields" disabled style="border: 0; padding: 0; min-width: 0; margin: 0">
         <label for="bike-name">Bike-Name</label>
         <input id="bike-name" maxlength="120" required placeholder="z. B. Focus THRON² 6.9">
+        <label for="bike-category">MTB-Einsatzzweck</label>
+        <select id="bike-category" aria-describedby="category-description">
+          <option value="">Keine Angabe</option>
+          <option value="xc">Cross-Country (XC)</option>
+          <option value="tour">Tour</option>
+          <option value="all-mountain">All Mountain / Trail</option>
+          <option value="enduro">Enduro</option>
+          <option value="downhill">Downhill</option>
+        </select>
+        <p id="category-description" class="hint" aria-live="polite"></p>
+        <label for="fork-travel">Gabel-Federweg (mm, optional)</label>
+        <input id="fork-travel" type="number" inputmode="decimal" min="0.1" step="any">
+        <label for="shock-stroke">Dämpferhub (mm, optional)</label>
+        <input id="shock-stroke" type="number" inputmode="decimal" min="0.1" step="any" aria-describedby="shock-stroke-hint">
+        <p id="shock-stroke-hint" class="hint">Hub des Dämpfers. Bei einem Hardtail bleibt das Feld leer.</p>
         <label for="frame-number">Rahmennummer</label>
         <input id="frame-number" maxlength="120" spellcheck="false" autocomplete="off">
         <label for="photo-input">Fotos hinzufügen</label>
@@ -84,6 +99,17 @@
     const bikeSelect = get('bike-select');
     const bikeName = get('bike-name');
     const frameNumber = get('frame-number');
+    const bikeCategory = get('bike-category');
+    const forkTravel = get('fork-travel');
+    const shockStroke = get('shock-stroke');
+    const categoryDescriptions = new Map([
+      ['', 'Wähle die Kategorie nach dem Einsatz. Der tatsächliche Federweg hängt vom Bike ab.'],
+      ['xc', 'Auf effizientes Pedalieren, Anstiege und schnelle Rennrunden ausgelegt. Meist mit kürzerem Federweg.'],
+      ['tour', 'Für längere Ausfahrten auf Waldwegen und leichteren Trails. Komfort und effizientes Pedalieren stehen im Vordergrund.'],
+      ['all-mountain', 'Für vielseitige Touren mit technischen Trails bergauf und bergab. Bietet mehr Reserven für ruppige Passagen.'],
+      ['enduro', 'Für steile, ruppige Abfahrten mit größeren Schlägen. Viel Federweg und weiterhin für selbst gefahrene Anstiege ausgelegt.'],
+      ['downhill', 'Für steile Abfahrtsstrecken und den Bikepark. Viel Federweg und ausgelegt auf Abfahrten mit Lift oder Shuttle.']
+    ]);
     const photoInput = get('photo-input');
     const photoList = get('photos');
     const backupFile = get('backup-file');
@@ -158,6 +184,10 @@
       bikeSelect.value = bikeId;
       bikeName.value = bike?.name ?? '';
       frameNumber.value = bike?.frameNumber ?? '';
+      bikeCategory.value = bike?.category ?? '';
+      get('category-description').textContent = categoryDescriptions.get(bikeCategory.value);
+      forkTravel.value = bike?.forkTravel ?? '';
+      shockStroke.value = bike?.shockStroke ?? '';
       photos = [...(bike?.photos ?? [])];
       changed = false;
       renderPhotos();
@@ -224,13 +254,19 @@
       switchBike('');
       if (!bikeId) bikeName.focus();
     };
-    for (const field of [bikeName, frameNumber]) {
+    for (const field of [bikeName, frameNumber, forkTravel, shockStroke]) {
       field.oninput = () => {
         bikeName.setCustomValidity('');
         changed = true;
         controls();
       };
     }
+    bikeCategory.onchange = () => {
+      get('category-description').textContent = categoryDescriptions.get(bikeCategory.value);
+      changed = true;
+      controls();
+    };
+
     photoInput.onchange = async () => {
       const files = Array.from(photoInput.files);
       photoInput.value = '';
@@ -262,7 +298,15 @@
         bikeName.reportValidity();
         return;
       }
-      const bike = { id: bikeId || newId(), name, frameNumber: frameNumber.value.trim(), photos };
+      const bike = {
+        id: bikeId || newId(),
+        name,
+        frameNumber: frameNumber.value.trim(),
+        category: bikeCategory.value,
+        forkTravel: forkTravel.value ? forkTravel.valueAsNumber : null,
+        shockStroke: shockStroke.value ? shockStroke.valueAsNumber : null,
+        photos
+      };
       busy = true;
       controls();
       try {
@@ -325,12 +369,12 @@
       controls();
       try {
         const records = [];
-        for (const { name, frameNumber, photos } of bikes) {
+        for (const { name, frameNumber, category, forkTravel, shockStroke, photos } of bikes) {
           const images = await Promise.all(photos.map(async photo => ({
             name: photo.name,
             data: await readDataUrl(photo.blob)
           })));
-          records.push({ name, frameNumber, photos: images });
+          records.push({ name, frameNumber, category, forkTravel, shockStroke, photos: images });
         }
         const blob = new Blob([JSON.stringify({ format: 'emtb-fahrradpass', version: 1, bikes: records })], { type: 'application/json' });
         const link = document.createElement('a');
@@ -347,6 +391,10 @@
       }
     };
 
+    function validOptionalTravel(value) {
+      return value == null || (Number.isFinite(value) && value >= 0.1);
+    }
+
     async function importRecords(file) {
       const backup = JSON.parse(await file.text());
       if (backup?.format !== 'emtb-fahrradpass' || backup.version !== 1 || !Array.isArray(backup.bikes)) {
@@ -356,6 +404,8 @@
       for (const bike of backup.bikes) {
         if (typeof bike?.name !== 'string' || !bike.name.trim() || bike.name.length > 120 ||
             typeof bike.frameNumber !== 'string' || bike.frameNumber.length > 120 ||
+            !categoryDescriptions.has(bike.category ?? '') ||
+            !validOptionalTravel(bike.forkTravel) || !validOptionalTravel(bike.shockStroke) ||
             !Array.isArray(bike.photos) || bike.photos.length > maxPhotos) {
           throw new Error('Ungültige Fahrraddaten.');
         }
@@ -372,7 +422,15 @@
           await checkPhoto(blob);
           photos.push({ name: photo.name, blob });
         }
-        imported.push({ id: newId(), name: bike.name, frameNumber: bike.frameNumber, photos });
+        imported.push({
+          id: newId(),
+          name: bike.name,
+          frameNumber: bike.frameNumber,
+          category: bike.category ?? '',
+          forkTravel: bike.forkTravel ?? null,
+          shockStroke: bike.shockStroke ?? null,
+          photos
+        });
       }
       return imported;
     }
